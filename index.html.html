@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>iMessage AI Studio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        iosBlue: '#007AFF',
+                        iosBgLight: '#F2F2F7',
+                        iosBgDark: '#000000',
+                        iosCardLight: '#FFFFFF',
+                        iosCardDark: '#1C1C1E',
+                        iosBubbleDark: '#262629',
+                        iosBorderLight: '#D1D1D6',
+                        iosBorderDark: '#38383A'
+                    },
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', 'Inter', 'sans-serif']
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        html, body {
+            height: 100%;
+            width: 100%;
+            overflow-x: hidden;
+            overscroll-behavior-y: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        input, textarea, select {
+            font-size: 16px !important;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .bubble-press {
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-touch-callout: none;
+            transition: transform 0.12s ease;
+        }
+        .bubble-press:active { transform: scale(0.97); }
+        @keyframes typingBounce {
+            0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+            40% { transform: scale(1); opacity: 1; }
+        }
+        .typing-dot { animation: typingBounce 1.3s infinite ease-in-out both; }
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+        .safe-top { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+    </style>
+</head>
+<body class="bg-iosBgLight dark:bg-iosBgDark text-gray-900 dark:text-white font-sans antialiased">
+
+    <div id="app" class="flex h-[100dvh] w-full max-w-6xl mx-auto overflow-hidden bg-iosCardLight dark:bg-iosBgDark shadow-2xl">
+
+        <!-- ==================== LISTE DES CONVERSATIONS (SIDEBAR) ==================== -->
+        <aside id="sidebar" class="w-full md:w-[340px] lg:w-[380px] flex flex-col border-r border-iosBorderLight dark:border-iosBorderDark bg-iosCardLight dark:bg-iosBgDark shrink-0">
+            <header class="safe-top px-4 pb-3 border-b border-iosBorderLight/60 dark:border-iosBorderDark/60 flex items-center justify-between bg-iosCardLight/90 dark:bg-iosCardDark/80 backdrop-blur-md sticky top-0 z-10">
+                <h1 class="text-2xl font-bold tracking-tight">Messages</h1>
+                <div class="flex items-center gap-2">
+                    <button id="open-key-btn" class="w-9 h-9 rounded-full bg-gray-100 dark:bg-iosCardDark flex items-center justify-center text-gray-700 dark:text-gray-200 hover:opacity-80 transition" title="Clé API Gemini">
+                        🔑
+                    </button>
+                    <button id="theme-toggle" class="w-9 h-9 rounded-full bg-gray-100 dark:bg-iosCardDark flex items-center justify-center text-gray-700 dark:text-gray-200 hover:opacity-80 transition" title="Changer de thème">
+                        <span id="theme-icon">☀️</span>
+                    </button>
+                    <button id="open-create-btn" class="w-9 h-9 rounded-full bg-iosBlue/10 text-iosBlue flex items-center justify-center hover:bg-iosBlue/20 transition" title="Créer un personnage">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <div class="px-4 py-2">
+                <input id="search-input" type="text" placeholder="Rechercher" class="w-full rounded-xl bg-gray-100 dark:bg-iosCardDark px-3.5 py-2 text-sm outline-none placeholder-gray-400">
+            </div>
+
+            <div id="char-list" class="flex-1 overflow-y-auto no-scrollbar divide-y divide-gray-100 dark:divide-iosBorderDark/40"></div>
+        </aside>
+
+        <!-- ==================== ZONE DE DISCUSSION ACTIVE ==================== -->
+        <main id="chat-panel" class="hidden md:flex flex-1 flex-col h-full w-full bg-iosCardLight dark:bg-iosBgDark relative">
+            <header class="safe-top px-3 pb-2.5 border-b border-iosBorderLight/60 dark:border-iosBorderDark/60 bg-iosCardLight/90 dark:bg-iosCardDark/85 backdrop-blur-md flex items-center justify-between sticky top-0 z-20">
+                <button id="back-btn" class="md:hidden p-2 -ml-1 text-iosBlue flex items-center">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+
+                <button id="toggle-feeling-btn" class="flex-1 flex flex-col items-center justify-center min-w-0 px-2">
+                    <div id="chat-header-avatar" class="w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-lg shadow-sm mb-0.5"></div>
+                    <div class="flex items-center gap-1 max-w-full">
+                        <span id="chat-header-name" class="font-semibold text-[15px] leading-tight truncate">Maya</span>
+                        <span class="text-xs text-gray-400">›</span>
+                    </div>
+                    <span id="chat-header-mood" class="text-[11px] font-medium text-iosBlue truncate">Curieuse • 62%</span>
+                </button>
+
+                <button id="edit-char-btn" class="p-2 text-iosBlue rounded-full hover:bg-iosBlue/10 transition" title="Modifier le personnage">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </button>
+            </header>
+
+            <div id="feeling-panel" class="hidden border-b border-iosBorderLight/60 dark:border-iosBorderDark/60 bg-gray-50/95 dark:bg-[#141416] px-4 py-3 z-10">
+                <div class="max-w-2xl mx-auto space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Ce qu'il/elle ressent</span>
+                        <span id="feeling-emotion-pill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-iosBlue/15 text-iosBlue">Curieuse</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">Affinité</span>
+                        <div class="flex-1 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+                            <div id="feeling-affinity-bar" class="h-full bg-gradient-to-r from-pink-500 to-iosBlue rounded-full transition-all duration-500" style="width: 62%"></div>
+                        </div>
+                        <span id="feeling-affinity-pct" class="text-xs font-bold w-9 text-right">62%</span>
+                    </div>
+                    <div class="rounded-xl bg-white dark:bg-iosCardDark border border-gray-200 dark:border-iosBorderDark p-2.5">
+                        <div class="text-[11px] text-gray-400 mb-0.5">💭 Pensée interne :</div>
+                        <p id="feeling-thought" class="text-xs italic text-gray-700 dark:text-gray-200">J'ai hâte de voir ce qu'il/elle va raconter aujourd'hui.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div id="messages-container" class="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-1 no-scrollbar"></div>
+
+            <div id="typing-indicator" class="hidden px-4 pb-2">
+                <div class="inline-flex items-center gap-1 bg-gray-200 dark:bg-iosBubbleDark px-3.5 py-2.5 rounded-2xl rounded-bl-sm">
+                    <span class="w-2 h-2 rounded-full bg-gray-500 dark:bg-gray-400 typing-dot"></span>
+                    <span class="w-2 h-2 rounded-full bg-gray-500 dark:bg-gray-400 typing-dot"></span>
+                    <span class="w-2 h-2 rounded-full bg-gray-500 dark:bg-gray-400 typing-dot"></span>
+                </div>
+            </div>
+
+            <div id="reply-preview-bar" class="hidden px-3 py-2 bg-gray-100 dark:bg-[#141416] border-t border-iosBorderLight/60 dark:border-iosBorderDark/60 flex items-center justify-between gap-2">
+                <div class="min-w-0 flex-1 border-l-2 border-iosBlue pl-2.5">
+                    <div id="reply-preview-sender" class="text-[11px] font-semibold text-iosBlue truncate">Répondre à</div>
+                    <div id="reply-preview-text" class="text-xs text-gray-500 dark:text-gray-300 truncate"></div>
+                </div>
+                <button id="cancel-reply-btn" class="w-7 h-7 rounded-full bg-gray-200 dark:bg-iosCardDark text-gray-500 flex items-center justify-center shrink-0">✕</button>
+            </div>
+
+            <div id="image-preview-bar" class="hidden px-3 py-2 bg-gray-100 dark:bg-[#141416] border-t border-iosBorderLight/60 dark:border-iosBorderDark/60 flex items-center gap-3">
+                <div class="relative">
+                    <img id="image-preview-thumb" src="" alt="Aperçu" class="w-16 h-16 object-cover rounded-xl border border-gray-300 dark:border-iosBorderDark">
+                    <button id="cancel-image-btn" type="button" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-gray-900 text-white text-xs flex items-center justify-center shadow">✕</button>
+                </div>
+                <span class="text-xs text-gray-500 dark:text-gray-400">Prêt à envoyer</span>
+            </div>
+
+            <div class="safe-bottom px-2.5 sm:px-4 pt-2 border-t border-iosBorderLight/50 dark:border-iosBorderDark/50 bg-iosCardLight/95 dark:bg-iosBgDark/95 backdrop-blur-md">
+                <form id="message-form" class="flex items-end gap-2 max-w-3xl mx-auto">
+                    <div class="flex items-center gap-1.5 mb-0.5 shrink-0">
+                        <label class="w-9 h-9 rounded-full bg-gray-100 dark:bg-iosCardDark border border-gray-200 dark:border-iosBorderDark text-gray-600 dark:text-gray-300 flex items-center justify-center cursor-pointer hover:text-iosBlue transition active:scale-95" title="Prendre une photo">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/>
+                            </svg>
+                            <input type="file" id="message-camera-input" accept="image/*" capture="environment" class="hidden">
+                        </label>
+                        <label class="w-9 h-9 rounded-full bg-gray-100 dark:bg-iosCardDark border border-gray-200 dark:border-iosBorderDark text-gray-600 dark:text-gray-300 flex items-center justify-center cursor-pointer hover:text-iosBlue transition active:scale-95" title="Choisir une photo ou vidéo">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                            </svg>
+                            <input type="file" id="message-image-input" accept="image/*,video/*" class="hidden">
+                        </label>
+                    </div>
+                    <div class="flex-1 flex items-center bg-white dark:bg-iosCardDark border border-gray-300 dark:border-iosBorderDark rounded-[22px] pl-4 pr-1.5 py-1 min-h-[38px]">
+                        <textarea id="message-input" rows="1" placeholder="iMessage" class="flex-1 bg-transparent outline-none resize-none max-h-28 text-[16px] leading-snug placeholder-gray-400 dark:placeholder-gray-500 py-0.5"></textarea>
+                        <button id="send-btn" type="submit" class="ml-1.5 w-7 h-7 rounded-full bg-iosBlue/40 text-white flex items-center justify-center shrink-0 transition" disabled>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18"/></svg>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MODALE CLÉ API GEMINI (STOCKAGE LOCAL) ==================== -->
+    <div id="key-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white dark:bg-iosCardDark rounded-2xl overflow-hidden shadow-2xl border border-gray-200 dark:border-iosBorderDark">
+            <div class="px-4 py-3 border-b border-gray-200 dark:border-iosBorderDark flex items-center justify-between">
+                <button id="cancel-key-modal" class="text-iosBlue text-[16px]">Fermer</button>
+                <h2 class="font-semibold text-[16px]">Clé API Gemini</h2>
+                <button id="save-key-btn" class="text-iosBlue font-semibold text-[16px]">Sauver</button>
+            </div>
+            <div class="p-4 space-y-3">
+                <p class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                    Ta clé est enregistrée <strong>uniquement dans ce navigateur</strong> (localStorage). Elle n'est pas écrite dans le fichier HTML.
+                </p>
+                <input id="gemini-key-input" type="password" placeholder="AIza..." class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none">
+                <button id="clear-key-btn" type="button" class="w-full py-2 rounded-xl bg-red-500/10 text-red-500 font-semibold text-xs">Effacer la clé enregistrée</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODALE CRÉER / MODIFIER UN PERSONNAGE ==================== -->
+    <div id="char-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white dark:bg-iosCardDark rounded-2xl overflow-hidden shadow-2xl border border-gray-200 dark:border-iosBorderDark max-h-[90dvh] flex flex-col">
+            <div class="px-4 py-3 border-b border-gray-200 dark:border-iosBorderDark flex items-center justify-between">
+                <button id="cancel-char-modal" class="text-iosBlue text-[16px]">Annuler</button>
+                <h2 id="char-modal-title" class="font-semibold text-[16px]">Nouveau perso</h2>
+                <button id="save-char-btn" class="text-iosBlue font-semibold text-[16px]">Enregistrer</button>
+            </div>
+            <div class="p-4 overflow-y-auto space-y-4">
+                <div class="flex flex-col items-center gap-2">
+                    <div id="modal-avatar-preview" class="w-20 h-20 rounded-full overflow-hidden flex items-center justify-center text-3xl bg-pink-500 text-white shadow">😊</div>
+                    <div class="flex items-center gap-2">
+                        <label class="px-3 py-1.5 rounded-full bg-iosBlue/15 text-iosBlue text-xs font-semibold cursor-pointer hover:bg-iosBlue/25 transition">
+                            Choisir une photo
+                            <input type="file" id="char-avatar-file" accept="image/*" class="hidden">
+                        </label>
+                        <button id="clear-avatar-photo" type="button" class="px-3 py-1.5 rounded-full bg-gray-100 dark:bg-iosBubbleDark text-gray-600 dark:text-gray-300 text-xs font-medium">Utiliser emoji</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Nom</label>
+                    <input id="char-name-input" type="text" placeholder="Ex: Chloé, Lucas..." class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Emoji (si pas de photo)</label>
+                        <input id="char-emoji-input" type="text" maxlength="4" value="😊" class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none text-center">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-500 mb-1">Lien d'image (optionnel)</label>
+                        <input id="char-avatar-url" type="url" placeholder="https://..." class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-500 mb-1">Personnalité & façon d'écrire</label>
+                    <textarea id="char-persona-input" rows="4" placeholder="Ex: Drôle, un peu sarcastique, écrit des messages courts avec des emojis..." class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none resize-none"></textarea>
+                </div>
+                <button id="delete-char-btn" type="button" class="hidden w-full py-2.5 rounded-xl bg-red-500/10 text-red-500 font-semibold text-sm">Supprimer ce personnage</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MENU CONTEXTUEL APPUI LONG ==================== -->
+    <div id="reaction-picker" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-xs space-y-3" id="reaction-picker-card">
+            <div id="reaction-msg-preview" class="bg-white/95 dark:bg-iosCardDark/95 text-gray-800 dark:text-gray-100 text-xs px-3.5 py-2 rounded-2xl max-h-20 overflow-hidden truncate shadow"></div>
+            <div class="bg-white dark:bg-iosCardDark rounded-2xl p-2 shadow-xl flex items-center justify-between gap-1">
+                <button data-react="❤️" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">❤️</button>
+                <button data-react="👍" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">👍</button>
+                <button data-react="😂" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">😂</button>
+                <button data-react="😮" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">😮</button>
+                <button data-react="😢" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">😢</button>
+                <button data-react="❗" class="quick-react text-2xl p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-iosBubbleDark transition">❗</button>
+                <button id="toggle-more-emojis" class="w-9 h-9 rounded-full bg-gray-100 dark:bg-iosBubbleDark text-gray-600 dark:text-gray-200 font-bold text-lg flex items-center justify-center">+</button>
+            </div>
+            <div id="more-emojis-grid" class="hidden bg-white dark:bg-iosCardDark rounded-2xl p-2.5 shadow-xl grid grid-cols-6 gap-1 text-xl max-h-44 overflow-y-auto">
+                <button data-react="🔥" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🔥</button>
+                <button data-react="😍" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">😍</button>
+                <button data-react="😭" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">😭</button>
+                <button data-react="💀" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">💀</button>
+                <button data-react="👀" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">👀</button>
+                <button data-react="✨" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">✨</button>
+                <button data-react="🙏" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🙏</button>
+                <button data-react="👏" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">👏</button>
+                <button data-react="💯" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">💯</button>
+                <button data-react="😡" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">😡</button>
+                <button data-react="🥺" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🥺</button>
+                <button data-react="🤔" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🤔</button>
+                <button data-react="😎" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">😎</button>
+                <button data-react="🥰" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🥰</button>
+                <button data-react="🤡" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🤡</button>
+                <button data-react="🎉" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🎉</button>
+                <button data-react="🫡" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">🫡</button>
+                <button data-react="😴" class="quick-react p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-iosBubbleDark">😴</button>
+            </div>
+            <div class="bg-white dark:bg-iosCardDark rounded-2xl overflow-hidden shadow-xl divide-y divide-gray-100 dark:divide-iosBorderDark/60 text-sm font-medium">
+                <button id="ctx-reply-btn" class="w-full px-4 py-3 text-left flex items-center justify-between hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Répondre</span><span>↩️</span>
+                </button>
+                <button id="ctx-tts-btn" class="w-full px-4 py-3 text-left flex items-center justify-between text-iosBlue hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Écouter en vocal</span><span>🔊</span>
+                </button>
+                <button id="ctx-copy-btn" class="w-full px-4 py-3 text-left flex items-center justify-between hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Copier</span><span>📋</span>
+                </button>
+                <button id="ctx-edit-btn" class="w-full px-4 py-3 text-left flex items-center justify-between hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Modifier</span><span>✏️</span>
+                </button>
+                <button id="ctx-rewind-btn" class="w-full px-4 py-3 text-left flex items-center justify-between text-amber-500 hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Retourner en arrière</span><span>⏪</span>
+                </button>
+                <button id="ctx-delete-btn" class="w-full px-4 py-3 text-left flex items-center justify-between text-red-500 hover:bg-gray-50 dark:hover:bg-iosBubbleDark">
+                    <span>Supprimer</span><span>🗑️</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODALE MODIFIER UN MESSAGE ==================== -->
+    <div id="edit-msg-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white dark:bg-iosCardDark rounded-2xl overflow-hidden shadow-2xl border border-gray-200 dark:border-iosBorderDark">
+            <div class="px-4 py-3 border-b border-gray-200 dark:border-iosBorderDark flex items-center justify-between">
+                <button id="cancel-edit-msg" class="text-iosBlue">Annuler</button>
+                <span class="font-semibold">Modifier le message</span>
+                <button id="save-edit-msg" class="text-iosBlue font-semibold">OK</button>
+            </div>
+            <div class="p-4">
+                <textarea id="edit-msg-textarea" rows="4" class="w-full rounded-xl bg-gray-100 dark:bg-iosBgDark px-3.5 py-2.5 outline-none resize-none"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-gray-900/90 dark:bg-white/95 text-white dark:text-gray-900 text-xs font-semibold px-4 py-2 rounded-full shadow-lg pointer-events-none"></div>
+
+    <script type="module">
+        const STORAGE_KEY_STATE = 'imessage_ai_studio_state_v1';
+        const STORAGE_KEY_API = 'imessage_ai_studio_gemini_key_v1';
+
+        let currentAudio = null;
+
+        const DEFAULT_CHARACTERS = [
+            {
+                id: 'maya',
+                name: 'Maya',
+                emoji: '☕',
+                avatarUrl: 'https://placehold.co/128x128/ec4899/ffffff?text=Maya',
+                color: 'bg-pink-500',
+                persona: "Tu es Maya, 21 ans, spontanée, un peu taquine et curieuse. Tu écris par SMS de façon super naturelle, en français décontracté (avec des 'haha', 'genre', 'grave', quelques emojis mais pas trop). Jamais comme une IA.",
+                emotion: 'Curieuse',
+                affinity: 62,
+                thought: "J'ai hâte de voir ce qu'il/elle va raconter aujourd'hui.",
+                messages: [
+                    { sender: 'ai', text: "hey!! t'es en vie? je m'ennuie tellement là 😅", time: '16:45', timestamp: Date.now() - 3600000, reaction: null }
+                ]
+            },
+            {
+                id: 'leo',
+                name: 'Léo',
+                emoji: '🎧',
+                avatarUrl: 'https://placehold.co/128x128/3b82f6/ffffff?text=Leo',
+                color: 'bg-blue-500',
+                persona: "Tu es Léo, 22 ans, chill, drôle, passionné de musique et de jeux vidéo. Tu réponds court et naturel comme un vrai pote par texto. Jamais de phrases formelles ou de ton d'assistant IA.",
+                emotion: 'Détendue',
+                affinity: 52,
+                thought: "Tranquille, je vais voir ce qui se passe.",
+                messages: [
+                    { sender: 'ai', text: "yo ça dit quoi ?", time: '14:12', timestamp: Date.now() - 7200000, reaction: null }
+                ]
+            }
+        ];
+
+        let state = {
+            theme: 'dark',
+            activeCharId: 'maya',
+            characters: JSON.parse(JSON.stringify(DEFAULT_CHARACTERS))
+        };
+
+        let editingCharId = null;
+        let pendingAvatarUrl = '';
+        let pendingImageDataUrl = '';
+        let reactionTargetIndex = null;
+        let replyToTarget = null;
+        let longPressTimer = null;
+
+        function getApiKey() {
+            return (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+        }
+
+        function setApiKey(key) {
+            const clean = (key || '').trim();
+            if (clean) localStorage.setItem(STORAGE_KEY_API, clean);
+            else localStorage.removeItem(STORAGE_KEY_API);
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_STATE);
+                if (!raw) return;
+                const data = JSON.parse(raw);
+                if (data.theme) state.theme = data.theme;
+                if (Array.isArray(data.characters) && data.characters.length > 0) {
+                    state.characters = data.characters;
+                }
+                if (data.activeCharId) state.activeCharId = data.activeCharId;
+            } catch (err) {
+                console.warn('Load state error:', err);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY_STATE, JSON.stringify({
+                    theme: state.theme,
+                    activeCharId: state.activeCharId,
+                    characters: state.characters
+                }));
+            } catch (err) {
+                console.warn('Save state error:', err);
+            }
+        }
+
+        function getActiveChar() {
+            return state.characters.find(c => c.id === state.activeCharId) || state.characters[0];
+        }
+
+        function getCurrentTime() {
+            const now = new Date();
+            return now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function applyTheme() {
+            const isDark = state.theme === 'dark';
+            document.documentElement.classList.toggle('dark', isDark);
+            document.getElementById('theme-icon').textContent = isDark ? '☀️' : '🌙';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('hidden');
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => t.classList.add('hidden'), 2400);
+        }
+
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = binaryString.charCodeAt(i);
+            return bytes.buffer;
+        }
+
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const bytesPerSample = 2;
+            const blockAlign = numChannels * bytesPerSample;
+            const byteRate = sampleRate * blockAlign;
+            const dataSize = pcm16.length * bytesPerSample;
+            const buffer = new ArrayBuffer(44 + dataSize);
+            const view = new DataView(buffer);
+            const writeString = (offset, str) => {
+                for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+            };
+            writeString(0, 'RIFF');
+            view.setUint32(4, 36 + dataSize, true);
+            writeString(8, 'WAVE');
+            writeString(12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true);
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, byteRate, true);
+            view.setUint16(32, blockAlign, true);
+            view.setUint16(34, 16, true);
+            writeString(36, 'data');
+            view.setUint32(40, dataSize, true);
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++, offset += 2) view.setInt16(offset, pcm16[i], true);
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        function getVoiceForChar(char) {
+            if (!char) return 'Aoede';
+            if (char.id === 'maya') return 'Aoede';
+            if (char.id === 'leo') return 'Puck';
+            return 'Zephyr';
+        }
+
+        async function playMessageTTS(text, char) {
+            const apiKey = getApiKey();
+            if (!apiKey) {
+                showToast('Ajoute ta clé API Gemini avec 🔑');
+                return;
+            }
+            if (!text || !text.trim()) return;
+            if (currentAudio) {
+                currentAudio.pause();
+                currentAudio = null;
+            }
+            showToast(`🎙️ Génération du vocal de ${char.name}...`);
+            try {
+                const ttsUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${encodeURIComponent(apiKey)}`;
+                const payload = {
+                    contents: [{ parts: [{ text: `Lis ce SMS de manière super naturelle et spontanée, en français, comme un vrai message vocal : "${text}"` }] }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: getVoiceForChar(char) } } }
+                    }
+                };
+                const response = await fetch(ttsUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+                if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                    const rateMatch = mimeType.match(/rate=(\d+)/);
+                    const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+                    const pcm16 = new Int16Array(base64ToArrayBuffer(audioData));
+                    const wavBlob = pcmToWav(pcm16, sampleRate);
+                    currentAudio = new Audio(URL.createObjectURL(wavBlob));
+                    currentAudio.play();
+                } else {
+                    showToast("Vocal indisponible 😅");
+                }
+            } catch (err) {
+                console.warn('TTS error:', err);
+                showToast("Erreur audio");
+            }
+        }
+
+        function updateSendButtonState() {
+            const input = document.getElementById('message-input');
+            const btn = document.getElementById('send-btn');
+            const canSend = input.value.trim().length > 0 || Boolean(pendingImageDataUrl);
+            btn.disabled = !canSend;
+            btn.classList.toggle('bg-iosBlue', canSend);
+            btn.classList.toggle('bg-iosBlue/40', !canSend);
+        }
+
+        function clearPendingImage() {
+            pendingImageDataUrl = '';
+            document.getElementById('image-preview-bar').classList.add('hidden');
+            document.getElementById('image-preview-thumb').src = '';
+            document.getElementById('message-image-input').value = '';
+            document.getElementById('message-camera-input').value = '';
+            updateSendButtonState();
+        }
+
+        function clearReplyTo() {
+            replyToTarget = null;
+            document.getElementById('reply-preview-bar').classList.add('hidden');
+        }
+
+        function updateFeelingUI(char) {
+            document.getElementById('chat-header-mood').textContent = `${char.emotion} • ${char.affinity}%`;
+            document.getElementById('feeling-emotion-pill').textContent = char.emotion;
+            document.getElementById('feeling-affinity-bar').style.width = `${Math.max(0, Math.min(100, char.affinity))}%`;
+            document.getElementById('feeling-affinity-pct').textContent = `${char.affinity}%`;
+            document.getElementById('feeling-thought').textContent = char.thought;
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function renderAvatarHTML(char) {
+            if (!char) return '😊';
+            const src = char.avatarUrl || '';
+            if (src) {
+                const fallback = escapeHtml(char.emoji || '😊');
+                return `<img src="${escapeHtml(src)}" alt="${escapeHtml(char.name || '')}" class="w-full h-full object-cover" onerror="this.outerHTML='${fallback}'">`;
+            }
+            return escapeHtml(char.emoji || '😊');
+        }
+
+        function updateModalAvatarPreview() {
+            const preview = document.getElementById('modal-avatar-preview');
+            if (!preview) return;
+            const emoji = document.getElementById('char-emoji-input')?.value.trim() || '😊';
+            const src = pendingAvatarUrl || document.getElementById('char-avatar-url')?.value.trim() || '';
+            if (src) {
+                preview.innerHTML = `<img src="${escapeHtml(src)}" alt="Aperçu" class="w-full h-full object-cover" onerror="this.parentElement.textContent='${escapeHtml(emoji)}'">`;
+            } else {
+                preview.textContent = emoji;
+            }
+        }
+
+        function renderCharList() {
+            const query = (document.getElementById('search-input').value || '').toLowerCase();
+            const list = document.getElementById('char-list');
+            list.innerHTML = '';
+
+            state.characters
+                .filter(c => c.name.toLowerCase().includes(query))
+                .forEach(char => {
+                    const last = char.messages[char.messages.length - 1];
+                    const preview = last ? (last.image && !last.text ? '📷 Photo' : last.text) : 'Nouvelle conversation';
+                    const isActive = char.id === state.activeCharId;
+
+                    const row = document.createElement('button');
+                    row.className = `w-full px-4 py-3 flex items-center gap-3 text-left transition ${isActive ? 'bg-iosBlue/10 dark:bg-iosBlue/20' : 'hover:bg-gray-50 dark:hover:bg-iosCardDark/60'}`;
+                    row.innerHTML = `
+                        <div class="w-12 h-12 rounded-full overflow-hidden flex items-center justify-center text-2xl shrink-0 ${char.color || 'bg-iosBlue'} text-white">${renderAvatarHTML(char)}</div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-semibold text-[15px] truncate">${char.name}</span>
+                                <span class="text-xs text-gray-400 shrink-0">${last?.time || ''}</span>
+                            </div>
+                            <p class="text-[13px] text-gray-500 dark:text-gray-400 truncate mt-0.5">${preview}</p>
+                        </div>
+                    `;
+                    row.addEventListener('click', () => {
+                        state.activeCharId = char.id;
+                        saveState();
+                        renderCharList();
+                        renderActiveChat();
+                        document.getElementById('sidebar').classList.add('hidden', 'md:flex');
+                        document.getElementById('chat-panel').classList.remove('hidden');
+                        document.getElementById('chat-panel').classList.add('flex');
+                    });
+                    list.appendChild(row);
+                });
+        }
+
+        function renderActiveChat() {
+            const char = getActiveChar();
+            if (!char) return;
+
+            const avatarEl = document.getElementById('chat-header-avatar');
+            avatarEl.className = `w-9 h-9 rounded-full overflow-hidden flex items-center justify-center text-lg shadow-sm mb-0.5 ${char.color || 'bg-iosBlue'} text-white`;
+            avatarEl.innerHTML = renderAvatarHTML(char);
+            document.getElementById('chat-header-name').textContent = char.name;
+            updateFeelingUI(char);
+
+            const container = document.getElementById('messages-container');
+            container.innerHTML = '';
+
+            let lastUserIndex = -1;
+            char.messages.forEach((m, i) => { if (m.sender === 'user') lastUserIndex = i; });
+
+            char.messages.forEach((msg, index) => {
+                const prev = char.messages[index - 1];
+                const curTs = msg.timestamp || 0;
+                const prevTs = prev?.timestamp || 0;
+                const showTimeHeader = index === 0 || (curTs && prevTs && (curTs - prevTs) >= 15 * 60 * 1000);
+
+                if (showTimeHeader && msg.time) {
+                    const timeEl = document.createElement('div');
+                    timeEl.className = 'text-center text-[11px] font-medium text-gray-400 dark:text-gray-500 my-3';
+                    timeEl.textContent = msg.time;
+                    container.appendChild(timeEl);
+                }
+
+                const isUser = msg.sender === 'user';
+                const row = document.createElement('div');
+                row.className = `flex flex-col ${isUser ? 'items-end' : 'items-start'} ${msg.reaction ? 'mb-3.5' : 'mb-1'}`;
+
+                if (msg.replyTo) {
+                    const rep = document.createElement('div');
+                    rep.className = `text-[11px] text-gray-400 px-3 py-1 mb-0.5 rounded-xl bg-gray-100 dark:bg-[#1C1C1E] max-w-[75%] truncate ${isUser ? 'mr-1' : 'ml-1'}`;
+                    rep.textContent = `↩ ${msg.replyTo.sender === 'user' ? 'Toi' : char.name}: ${msg.replyTo.text || '📷 Photo'}`;
+                    row.appendChild(rep);
+                }
+
+                const bubbleWrap = document.createElement('div');
+                bubbleWrap.className = `relative max-w-[78%] sm:max-w-[68%] bubble-press cursor-pointer`;
+
+                const bubble = document.createElement('div');
+                if (msg.image && !msg.text) {
+                    bubble.className = 'rounded-2xl overflow-hidden shadow-sm';
+                    bubble.innerHTML = `<img src="${msg.image}" alt="Photo" class="max-h-72 w-auto object-cover rounded-2xl">`;
+                } else {
+                    bubble.className = `px-3.5 py-2 text-[15px] leading-snug rounded-[20px] break-words shadow-sm ${
+                        isUser
+                            ? 'bg-iosBlue text-white rounded-br-md'
+                            : 'bg-gray-200 dark:bg-iosBubbleDark text-gray-900 dark:text-white rounded-bl-md'
+                    }`;
+                    bubble.innerHTML = (msg.image ? `<img src="${msg.image}" alt="Photo" class="max-h-60 w-full object-cover rounded-xl mb-1.5">` : '') + escapeHtml(msg.text);
+                }
+
+                bubbleWrap.appendChild(bubble);
+
+                if (msg.reaction) {
+                    const badge = document.createElement('div');
+                    badge.className = 'absolute -bottom-2 right-1 w-5 h-5 rounded-full bg-white dark:bg-[#2C2C2E] border border-gray-200 dark:border-iosBorderDark flex items-center justify-center text-[11px] shadow-sm leading-none';
+                    badge.textContent = msg.reaction;
+                    bubbleWrap.appendChild(badge);
+                }
+
+                const openMenu = () => openReactionPicker(index);
+                bubbleWrap.addEventListener('touchstart', () => {
+                    longPressTimer = setTimeout(() => openMenu(), 420);
+                }, { passive: true });
+                bubbleWrap.addEventListener('touchend', () => clearTimeout(longPressTimer));
+                bubbleWrap.addEventListener('touchmove', () => clearTimeout(longPressTimer));
+                bubbleWrap.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    openMenu();
+                });
+
+                row.appendChild(bubbleWrap);
+
+                if (isUser && index === lastUserIndex && msg.status) {
+                    const statusEl = document.createElement('div');
+                    statusEl.className = `text-[11px] mr-1 mt-0.5 ${msg.status === 'Vu' ? 'text-iosBlue font-medium' : 'text-gray-400'}`;
+                    statusEl.textContent = msg.status;
+                    row.appendChild(statusEl);
+                }
+
+                container.appendChild(row);
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function openReactionPicker(index) {
+            const char = getActiveChar();
+            const msg = char.messages[index];
+            if (!msg) return;
+            reactionTargetIndex = index;
+            document.getElementById('reaction-msg-preview').textContent = msg.text || '📷 Photo';
+            document.getElementById('more-emojis-grid').classList.add('hidden');
+            document.getElementById('reaction-picker').classList.remove('hidden');
+        }
+
+        function closeReactionPicker() {
+            document.getElementById('reaction-picker').classList.add('hidden');
+            reactionTargetIndex = null;
+        }
+
+        function toggleReaction(emoji) {
+            if (reactionTargetIndex === null) return;
+            const char = getActiveChar();
+            const msg = char.messages[reactionTargetIndex];
+            if (!msg) return;
+            msg.reaction = msg.reaction === emoji ? null : emoji;
+            closeReactionPicker();
+            saveState();
+            renderActiveChat();
+        }
+
+        function openEditMsgModal() {
+            if (reactionTargetIndex === null) return;
+            const char = getActiveChar();
+            const msg = char.messages[reactionTargetIndex];
+            if (!msg) return;
+            document.getElementById('edit-msg-textarea').value = msg.text || '';
+            document.getElementById('reaction-picker').classList.add('hidden');
+            document.getElementById('edit-msg-modal').classList.remove('hidden');
+        }
+
+        function closeEditMsgModal() {
+            document.getElementById('edit-msg-modal').classList.add('hidden');
+            reactionTargetIndex = null;
+        }
+
+        async function callGemini(char, userMessage, imageDataUrl) {
+            const apiKey = getApiKey();
+            if (!apiKey) {
+                throw new Error('NO_API_KEY');
+            }
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const history = char.messages.slice(-14).map(m => ({
+                role: m.sender === 'user' ? 'user' : 'model',
+                parts: [{ text: m.text || (m.image ? '[a envoyé une photo]' : '') }]
+            }));
+
+            const systemPrompt = `${char.persona}
+Tu parles par SMS dans une app style iMessage.
+Règles strictes :
+- Parle comme une vraie personne en français naturel, jamais comme une IA.
+- Réponds en 1 à 3 bulles courtes et naturelles.
+- Mets "reactionToUser" à "" (vide) la MAJORITÉ du temps.
+- Réponds UNIQUEMENT en JSON valide avec cette structure :
+{
+  "bubbles": ["bulle 1", "bulle 2"],
+  "emotion": "un mot",
+  "affinityDelta": nombre entre -3 et +4,
+  "thought": "ta pensée interne courte",
+  "reactionToUser": ""
+}`;
+
+            const currentParts = [{ text: userMessage || (imageDataUrl ? "Regarde cette photo !" : "") }];
+            if (imageDataUrl) {
+                const base64 = imageDataUrl.split(',')[1];
+                currentParts.push({ inlineData: { mimeType: 'image/jpeg', data: base64 } });
+            }
+
+            const payload = {
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: [...history.slice(0, -1), { role: 'user', parts: currentParts }],
+                generationConfig: { responseMimeType: 'application/json' }
+            };
+
+            const res = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            return JSON.parse(raw);
+        }
+
+        async function handleSendMessage(e) {
+            e.preventDefault();
+            const input = document.getElementById('message-input');
+            const text = input.value.trim();
+            const img = pendingImageDataUrl;
+            if (!text && !img) return;
+
+            const char = getActiveChar();
+            const userMsg = {
+                sender: 'user',
+                text,
+                image: img || null,
+                time: getCurrentTime(),
+                timestamp: Date.now(),
+                status: 'Distribué',
+                reaction: null,
+                replyTo: replyToTarget ? { ...replyToTarget } : null
+            };
+
+            const promptText = replyToTarget
+                ? `(En réponse à "${replyToTarget.text || 'une photo'}") ${text}`
+                : text;
+
+            char.messages.push(userMsg);
+            input.value = '';
+            input.style.height = 'auto';
+            clearPendingImage();
+            clearReplyTo();
+            saveState();
+            renderActiveChat();
+            renderCharList();
+
+            const typingEl = document.getElementById('typing-indicator');
+            setTimeout(() => {
+                userMsg.status = 'Vu';
+                renderActiveChat();
+                typingEl.classList.remove('hidden');
+                const container = document.getElementById('messages-container');
+                container.scrollTop = container.scrollHeight;
+            }, 650);
+
+            try {
+                const reply = await callGemini(char, promptText, img);
+                const bubbles = Array.isArray(reply.bubbles) && reply.bubbles.length ? reply.bubbles : ["hmm ouais je vois haha"];
+
+                if (reply.reactionToUser && Math.random() < 0.35) userMsg.reaction = reply.reactionToUser;
+                if (reply.emotion) char.emotion = reply.emotion;
+                if (typeof reply.affinityDelta === 'number') char.affinity = Math.max(0, Math.min(100, char.affinity + reply.affinityDelta));
+                if (reply.thought) char.thought = reply.thought;
+                updateFeelingUI(char);
+
+                for (let i = 0; i < bubbles.length; i++) {
+                    if (i > 0) {
+                        typingEl.classList.remove('hidden');
+                        await new Promise(r => setTimeout(r, 700 + Math.random() * 600));
+                    }
+                    typingEl.classList.add('hidden');
+                    char.messages.push({
+                        sender: 'ai',
+                        text: String(bubbles[i]),
+                        time: getCurrentTime(),
+                        timestamp: Date.now(),
+                        reaction: null
+                    });
+                    renderActiveChat();
+                    renderCharList();
+                    saveState();
+                }
+            } catch (err) {
+                typingEl.classList.add('hidden');
+                const fallbackText = err?.message === 'NO_API_KEY'
+                    ? "ajoute ta clé API Gemini avec le bouton 🔑 en haut à gauche pour que je puisse répondre !"
+                    : "attends mon réseau a bugué 😅 tu disais ?";
+                char.messages.push({
+                    sender: 'ai',
+                    text: fallbackText,
+                    time: getCurrentTime(),
+                    timestamp: Date.now(),
+                    reaction: null
+                });
+                renderActiveChat();
+                saveState();
+            }
+        }
+
+        function openCharModal(char = null) {
+            editingCharId = char ? char.id : null;
+            pendingAvatarUrl = char?.avatarUrl || '';
+            document.getElementById('char-modal-title').textContent = char ? 'Modifier le perso' : 'Nouveau perso';
+            document.getElementById('char-name-input').value = char?.name || '';
+            document.getElementById('char-emoji-input').value = char?.emoji || '😊';
+            document.getElementById('char-avatar-url').value = char?.avatarUrl && !char.avatarUrl.startsWith('data:') ? char.avatarUrl : '';
+            document.getElementById('char-persona-input').value = char?.persona || '';
+            document.getElementById('delete-char-btn').classList.toggle('hidden', !char || state.characters.length <= 1);
+            updateModalAvatarPreview();
+            document.getElementById('char-modal').classList.remove('hidden');
+        }
+
+        function closeCharModal() {
+            document.getElementById('char-modal').classList.add('hidden');
+        }
+
+        function saveCharFromModal() {
+            const name = document.getElementById('char-name-input').value.trim();
+            if (!name) { showToast('Entre un nom !'); return; }
+            const emoji = document.getElementById('char-emoji-input').value.trim() || '😊';
+            const persona = document.getElementById('char-persona-input').value.trim() || `Tu es ${name}, naturel(le) et sympa par SMS.`;
+            const urlField = document.getElementById('char-avatar-url').value.trim();
+            const finalAvatar = pendingAvatarUrl || urlField || '';
+
+            if (editingCharId) {
+                const c = state.characters.find(x => x.id === editingCharId);
+                if (c) { c.name = name; c.emoji = emoji; c.persona = persona; c.avatarUrl = finalAvatar; }
+            } else {
+                const newChar = {
+                    id: 'char_' + Date.now(),
+                    name, emoji, persona, avatarUrl: finalAvatar,
+                    color: 'bg-purple-500',
+                    emotion: 'Curieux',
+                    affinity: 50,
+                    thought: 'Première discussion !',
+                    messages: [{ sender: 'ai', text: 'hey !', time: getCurrentTime(), timestamp: Date.now(), reaction: null }]
+                };
+                state.characters.unshift(newChar);
+                state.activeCharId = newChar.id;
+            }
+            saveState();
+            renderCharList();
+            renderActiveChat();
+            closeCharModal();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            applyTheme();
+            renderCharList();
+            renderActiveChat();
+
+            if (window.innerWidth >= 768) {
+                document.getElementById('chat-panel').classList.remove('hidden');
+                document.getElementById('chat-panel').classList.add('flex');
+            }
+
+            // Modale clé API
+            document.getElementById('open-key-btn').addEventListener('click', () => {
+                document.getElementById('gemini-key-input').value = getApiKey();
+                document.getElementById('key-modal').classList.remove('hidden');
+            });
+            document.getElementById('cancel-key-modal').addEventListener('click', () => {
+                document.getElementById('key-modal').classList.add('hidden');
+            });
+            document.getElementById('save-key-btn').addEventListener('click', () => {
+                setApiKey(document.getElementById('gemini-key-input').value);
+                document.getElementById('key-modal').classList.add('hidden');
+                showToast('Clé enregistrée en local');
+            });
+            document.getElementById('clear-key-btn').addEventListener('click', () => {
+                setApiKey('');
+                document.getElementById('gemini-key-input').value = '';
+                showToast('Clé effacée');
+            });
+
+            document.getElementById('theme-toggle').addEventListener('click', () => {
+                state.theme = state.theme === 'dark' ? 'light' : 'dark';
+                applyTheme();
+                saveState();
+            });
+
+            document.getElementById('search-input').addEventListener('input', renderCharList);
+
+            document.getElementById('back-btn').addEventListener('click', () => {
+                document.getElementById('chat-panel').classList.add('hidden');
+                document.getElementById('chat-panel').classList.remove('flex');
+                document.getElementById('sidebar').classList.remove('hidden');
+            });
+
+            document.getElementById('toggle-feeling-btn').addEventListener('click', () => {
+                document.getElementById('feeling-panel').classList.toggle('hidden');
+            });
+
+            document.getElementById('open-create-btn').addEventListener('click', () => openCharModal(null));
+            document.getElementById('edit-char-btn').addEventListener('click', () => openCharModal(getActiveChar()));
+            document.getElementById('cancel-char-modal').addEventListener('click', closeCharModal);
+            document.getElementById('save-char-btn').addEventListener('click', saveCharFromModal);
+            document.getElementById('delete-char-btn').addEventListener('click', () => {
+                state.characters = state.characters.filter(c => c.id !== editingCharId);
+                state.activeCharId = state.characters[0]?.id;
+                saveState();
+                renderCharList();
+                renderActiveChat();
+                closeCharModal();
+            });
+
+            document.getElementById('char-emoji-input').addEventListener('input', updateModalAvatarPreview);
+            document.getElementById('char-avatar-url').addEventListener('input', (e) => {
+                pendingAvatarUrl = e.target.value.trim();
+                updateModalAvatarPreview();
+            });
+            document.getElementById('clear-avatar-photo').addEventListener('click', () => {
+                pendingAvatarUrl = '';
+                document.getElementById('char-avatar-url').value = '';
+                updateModalAvatarPreview();
+            });
+            document.getElementById('char-avatar-file').addEventListener('change', (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const c = document.createElement('canvas');
+                        c.width = 160; c.height = 160;
+                        const ctx = c.getContext('2d');
+                        const s = Math.min(img.width, img.height);
+                        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
+                        pendingAvatarUrl = c.toDataURL('image/jpeg', 0.8);
+                        updateModalAvatarPreview();
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            const msgInput = document.getElementById('message-input');
+            msgInput.addEventListener('input', () => {
+                msgInput.style.height = 'auto';
+                msgInput.style.height = Math.min(msgInput.scrollHeight, 112) + 'px';
+                updateSendButtonState();
+            });
+            msgInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey && window.innerWidth >= 768) {
+                    e.preventDefault();
+                    document.getElementById('message-form').requestSubmit();
+                }
+            });
+            document.getElementById('message-form').addEventListener('submit', handleSendMessage);
+
+            const handleSelectedMedia = (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.type.startsWith('video/')) {
+                    showToast("Les vidéos arrivent bientôt ! Envoie une photo pour l'instant.");
+                    e.target.value = '';
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const maxSide = 720;
+                        let w = img.width, h = img.height;
+                        if (w > maxSide || h > maxSide) {
+                            if (w > h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+                            else { w = Math.round((w * maxSide) / h); h = maxSide; }
+                        }
+                        canvas.width = w; canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        pendingImageDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                        document.getElementById('image-preview-thumb').src = pendingImageDataUrl;
+                        document.getElementById('image-preview-bar').classList.remove('hidden');
+                        updateSendButtonState();
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            };
+            document.getElementById('message-camera-input').addEventListener('change', handleSelectedMedia);
+            document.getElementById('message-image-input').addEventListener('change', handleSelectedMedia);
+            document.getElementById('cancel-image-btn').addEventListener('click', clearPendingImage);
+            document.getElementById('cancel-reply-btn').addEventListener('click', clearReplyTo);
+
+            document.getElementById('reaction-picker').addEventListener('click', (e) => {
+                if (e.target.id === 'reaction-picker') closeReactionPicker();
+            });
+            document.querySelectorAll('.quick-react').forEach(btn => {
+                btn.addEventListener('click', () => toggleReaction(btn.dataset.react));
+            });
+            document.getElementById('toggle-more-emojis').addEventListener('click', () => {
+                document.getElementById('more-emojis-grid').classList.toggle('hidden');
+            });
+            document.getElementById('ctx-reply-btn').addEventListener('click', () => {
+                const char = getActiveChar();
+                const msg = char.messages[reactionTargetIndex];
+                if (msg) {
+                    replyToTarget = { sender: msg.sender, text: msg.text || (msg.image ? 'Photo' : '') };
+                    document.getElementById('reply-preview-sender').textContent = `Répondre à ${msg.sender === 'user' ? 'toi-même' : char.name}`;
+                    document.getElementById('reply-preview-text').textContent = replyToTarget.text;
+                    document.getElementById('reply-preview-bar').classList.remove('hidden');
+                }
+                closeReactionPicker();
+            });
+            document.getElementById('ctx-tts-btn').addEventListener('click', () => {
+                const char = getActiveChar();
+                const msg = char.messages[reactionTargetIndex];
+                if (msg?.text) playMessageTTS(msg.text, char);
+                else showToast("Aucun texte à lire");
+                closeReactionPicker();
+            });
+            document.getElementById('ctx-copy-btn').addEventListener('click', () => {
+                const msg = getActiveChar().messages[reactionTargetIndex];
+                if (msg?.text) {
+                    const ta = document.createElement('textarea');
+                    ta.value = msg.text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    showToast('Copié !');
+                }
+                closeReactionPicker();
+            });
+            document.getElementById('ctx-edit-btn').addEventListener('click', openEditMsgModal);
+            document.getElementById('ctx-rewind-btn').addEventListener('click', () => {
+                const char = getActiveChar();
+                if (reactionTargetIndex !== null) {
+                    char.messages = char.messages.slice(0, reactionTargetIndex + 1);
+                    saveState();
+                    renderActiveChat();
+                    renderCharList();
+                    showToast('Conversation remontée');
+                }
+                closeReactionPicker();
+            });
+            document.getElementById('ctx-delete-btn').addEventListener('click', () => {
+                const char = getActiveChar();
+                if (reactionTargetIndex !== null) {
+                    char.messages.splice(reactionTargetIndex, 1);
+                    saveState();
+                    renderActiveChat();
+                    renderCharList();
+                }
+                closeReactionPicker();
+            });
+
+            document.getElementById('edit-msg-modal').addEventListener('click', (e) => {
+                if (e.target.id === 'edit-msg-modal') closeEditMsgModal();
+            });
+            document.getElementById('cancel-edit-msg').addEventListener('click', closeEditMsgModal);
+            document.getElementById('save-edit-msg').addEventListener('click', () => {
+                const char = getActiveChar();
+                const msg = char.messages[reactionTargetIndex];
+                if (msg) {
+                    msg.text = document.getElementById('edit-msg-textarea').value.trim();
+                    saveState();
+                    renderActiveChat();
+                    renderCharList();
+                }
+                closeEditMsgModal();
+            });
+        });
+    </script>
+</body>
+</html>
